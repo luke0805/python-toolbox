@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>📄 PDF 智能拆分工具</title>
+    <style>
+        /* ----- 全局重置 & 配色 ----- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #f0f8ff;
+            min-height: 100vh;
+            padding: 24px 32px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .container {
+            max-width: 1600px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(12px);
+            border-radius: 48px;
+            padding: 32px 40px 48px;
+            box-shadow: 0 20px 60px rgba(0, 20, 40, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        /* ----- 顶部标题栏 ----- */
+        .header {
+            text-align: center;
+            padding: 16px 20px 20px;
+            background: rgba(255, 255, 255, 0.7);
+            border-radius: 32px;
+            margin-bottom: 28px;
+            backdrop-filter: blur(4px);
+            border: 1px solid #b0d4f1;
+        }
+        .header h1 {
+            font-size: 2.4rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #2b7a8a, #4aa3c2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+        .header p {
+            color: #3a5f73;
+            font-size: 1.1rem;
+            margin-top: 4px;
+        }
+
+        /* ----- 主网格 ----- */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 340px;
+            gap: 28px;
+            margin-bottom: 28px;
+        }
+
+        /* 预览卡片 */
+        .preview-card {
+            background: #ffffff;
+            border-radius: 28px;
+            padding: 24px;
+            box-shadow: 0 8px 28px rgba(0, 20, 40, 0.06);
+            border: 1px solid #b0d4f1;
+            min-height: 480px;
+            display: flex;
+            flex-direction: column;
+        }
+        .preview-card .card-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #1a3a4a;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        /* 预览网格（默认 grid 布局） */
+        .preview-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 24px;
+            overflow-y: auto;
+            max-height: 600px;
+            padding-right: 4px;
+            flex: 1;
+        }
+        /* 空状态时，切换为 flex 居中 */
+        .preview-grid.empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .preview-grid::-webkit-scrollbar {
+            width: 6px;
+        }
+        .preview-grid::-webkit-scrollbar-thumb {
+            background: #b0d4f1;
+            border-radius: 10px;
+        }
+
+        .page-item {
+            background: #f8fbfe;
+            border-radius: 20px;
+            padding: 16px;
+            text-align: center;
+            border: 1px solid #dce8f2;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .page-item:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 28px rgba(0, 20, 40, 0.08);
+        }
+        .page-item img {
+            width: 100%;
+            height: auto;
+            border-radius: 12px;
+            background: #e6f2fa;
+            cursor: pointer;
+            transition: transform 0.15s;
+        }
+        .page-item img:hover {
+            transform: scale(1.02);
+        }
+        .page-item .caption {
+            margin-top: 10px;
+            font-weight: 500;
+            color: #1a3a4a;
+            font-size: 0.95rem;
+        }
+
+        /* 空状态样式 */
+        .empty-state {
+            text-align: center;
+            color: #6a8a9e;
+        }
+        .empty-state .icon {
+            font-size: 64px;
+            margin-bottom: 12px;
+            opacity: 0.6;
+        }
+        .empty-state .main-text {
+            font-size: 1.2rem;
+            font-weight: 500;
+        }
+        .empty-state .hint {
+            font-size: 0.9rem;
+            color: #8aa9be;
+            margin-top: 8px;
+        }
+
+        /* ----- 右侧控制面板 ----- */
+        .panel {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border-radius: 28px;
+            padding: 24px 20px;
+            border: 1px solid #b0d4f1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .panel .section-title {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #1a3a4a;
+            margin-bottom: 4px;
+        }
+
+        .upload-zone {
+            background: #f8fbfe;
+            border: 2.5px dashed #b0d4f1;
+            border-radius: 20px;
+            padding: 28px 16px;
+            text-align: center;
+            transition: 0.2s;
+            cursor: pointer;
+            position: relative;
+        }
+        .upload-zone.dragover {
+            border-color: #2b7a8a;
+            background: #e6f2fa;
+            transform: scale(1.01);
+        }
+        .upload-zone .icon {
+            font-size: 48px;
+            display: block;
+            margin-bottom: 8px;
+        }
+        .upload-zone .main-text {
+            font-weight: 600;
+            color: #1a3a4a;
+            font-size: 1.05rem;
+        }
+        .upload-zone .sub-text {
+            font-size: 0.85rem;
+            color: #6a8a9e;
+            margin-top: 4px;
+        }
+        .upload-zone input[type="file"] {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .file-info {
+            margin-top: 8px;
+            font-weight: 500;
+            color: #2b7a8a;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .file-info .remove-btn {
+            background: none;
+            border: none;
+            color: #c0392b;
+            cursor: pointer;
+            font-size: 1.2rem;
+            line-height: 1;
+            padding: 0 4px;
+        }
+        .file-info .remove-btn:hover {
+            color: #e74c3c;
+        }
+        .hidden {
+            display: none !important;
+        }
+
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .btn {
+            padding: 14px 0;
+            border: none;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 1.05rem;
+            cursor: pointer;
+            transition: 0.2s;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn-primary {
+            background: #2b7a8a;
+            color: white;
+            box-shadow: 0 6px 16px rgba(43, 122, 138, 0.2);
+        }
+        .btn-primary:hover:not(:disabled) {
+            background: #1f5f6e;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(43, 122, 138, 0.3);
+        }
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .btn-success {
+            background: #2e8b57;
+            color: white;
+            box-shadow: 0 6px 16px rgba(46, 139, 87, 0.2);
+        }
+        .btn-success:hover:not(:disabled) {
+            background: #1f6d42;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(46, 139, 87, 0.3);
+        }
+        .btn-success:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status-box {
+            background: #f8fbfe;
+            border-radius: 16px;
+            padding: 14px 16px;
+            font-size: 0.95rem;
+            color: #1a3a4a;
+            border-left: 4px solid #4aa3c2;
+            min-height: 52px;
+            display: flex;
+            align-items: center;
+            word-break: break-word;
+        }
+
+        /* ----- 底部日志 ----- */
+        .log-box {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(6px);
+            border-radius: 24px;
+            padding: 16px 24px;
+            border: 1px solid #b0d4f1;
+            margin-top: 8px;
+        }
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .log-header span {
+            font-weight: 600;
+            color: #1a3a4a;
+            font-size: 1rem;
+        }
+        .log-header .clear-btn {
+            background: none;
+            border: none;
+            color: #6a8a9e;
+            cursor: pointer;
+            font-size: 0.85rem;
+            padding: 4px 12px;
+            border-radius: 20px;
+            transition: 0.2s;
+        }
+        .log-header .clear-btn:hover {
+            background: #e6f2fa;
+            color: #1a3a4a;
+        }
+        .log-list {
+            max-height: 120px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+            display: flex;
+            flex-direction: column-reverse;
+        }
+        .log-list::-webkit-scrollbar {
+            width: 5px;
+        }
+        .log-list::-webkit-scrollbar-thumb {
+            background: #b0d4f1;
+            border-radius: 10px;
+        }
+        .log-item {
+            padding: 6px 10px;
+            border-bottom: 1px solid #e6edf4;
+            color: #2a4a5a;
+            border-left: 3px solid transparent;
+            padding-left: 14px;
+            transition: background 0.1s;
+        }
+        .log-item.ok {
+            border-left-color: #2e8b57;
+            background: #eafaf0;
+        }
+        .log-item.wrong {
+            border-left-color: #d2691e;
+            background: #fef5e7;
+        }
+        .log-item.none {
+            border-left-color: #dc143c;
+            background: #fde8e8;
+        }
+        .log-item .time {
+            color: #6a8a9e;
+            font-size: 0.75rem;
+            margin-right: 10px;
+        }
+
+        /* ----- 图片放大模态框（带左右切换） ----- */
+        .image-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            padding: 30px;
+            cursor: pointer;
+            animation: fadeIn 0.2s ease;
+        }
+        .image-modal.active {
+            display: flex;
+        }
+        .image-modal .modal-content {
+            max-width: 90vw;
+            max-height: 85vh;
+            border-radius: 24px;
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
+            cursor: default;
+            background: white;
+            padding: 8px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .image-modal .modal-content img {
+            display: block;
+            max-width: 100%;
+            max-height: 85vh;
+            border-radius: 20px;
+            width: auto;
+            height: auto;
+            transition: opacity 0.15s;
+        }
+        /* 关闭按钮 */
+        .image-modal .close-btn {
+            position: absolute;
+            top: -16px;
+            right: -16px;
+            width: 44px;
+            height: 44px;
+            background: #2b7a8a;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 24px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            z-index: 10;
+        }
+        .image-modal .close-btn:hover {
+            background: #1f5f6e;
+            transform: rotate(90deg);
+        }
+        /* 左右箭头 */
+        .nav-arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(4px);
+            border: none;
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            font-size: 28px;
+            color: #1a3a4a;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.2s;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            z-index: 10;
+            user-select: none;
+        }
+        .nav-arrow:hover {
+            background: rgba(255, 255, 255, 0.95);
+            transform: translateY(-50%) scale(1.05);
+        }
+        .nav-arrow:active {
+            transform: translateY(-50%) scale(0.95);
+        }
+        .nav-arrow.prev {
+            left: 12px;
+        }
+        .nav-arrow.next {
+            right: 12px;
+        }
+        .nav-arrow.hidden {
+            display: none;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* ----- 响应式 ----- */
+        @media (max-width: 1024px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+            .panel {
+                flex-direction: row;
+                flex-wrap: wrap;
+            }
+            .panel > * {
+                flex: 1 1 200px;
+            }
+        }
+        @media (max-width: 600px) {
+            body { padding: 12px; }
+            .container { padding: 16px; }
+            .header h1 { font-size: 1.8rem; }
+            .preview-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            .image-modal { padding: 16px; }
+            .image-modal .modal-content { max-width: 98vw; }
+            .nav-arrow {
+                width: 40px;
+                height: 40px;
+                font-size: 22px;
+            }
+            .nav-arrow.prev { left: 4px; }
+            .nav-arrow.next { right: 4px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <!-- 顶部标题 -->
+    <div class="header">
+        <h1>📄 智能 PDF 拆分</h1>
+        <p>垂直等分每一页 · 一页变两页 · 高清输出</p>
+    </div>
+
+    <!-- 主网格 -->
+    <div class="main-grid">
+        <!-- 左侧预览区 -->
+        <div class="preview-card">
+            <div class="card-title">
+                <span>🖼️ 预览</span>
+                <span style="font-weight:400; font-size:0.85rem; color:#6a8a9e;" id="pageCount"></span>
+            </div>
+            <div id="previewContainer" class="preview-grid empty">
+                <!-- 空状态由 JS 动态渲染 -->
+            </div>
+        </div>
+
+        <!-- 右侧控制面板 -->
+        <div class="panel">
+            <div>
+                <div class="section-title">📂 上传 PDF</div>
+                <div class="upload-zone" id="uploadZone">
+                    <span class="icon">📁</span>
+                    <div class="main-text">拖拽文件到此处</div>
+                    <div class="sub-text">或点击选择 · 支持 Ctrl+V 粘贴</div>
+                    <input type="file" id="fileInput" accept=".pdf" />
+                </div>
+                <div id="fileInfo" class="file-info hidden">
+                    <span id="fileName"></span>
+                    <button class="remove-btn" id="removeFileBtn" title="移除文件">✕</button>
+                </div>
+            </div>
+
+            <div class="action-buttons">
+                <button class="btn btn-primary" id="previewBtn" disabled>👁️ 预览</button>
+                <button class="btn btn-success" id="splitBtn" disabled>✂️ 分割并下载</button>
+            </div>
+
+            <div class="status-box" id="status">📎 请上传 PDF 文件</div>
+        </div>
+    </div>
+
+    <!-- 底部日志 -->
+    <div class="log-box">
+        <div class="log-header">
+            <span>📋 操作日志</span>
+            <button class="clear-btn" id="clearLogBtn">🧹 清空</button>
+        </div>
+        <div class="log-list" id="logList">
+            <div class="log-item"><span class="time">系统</span> 等待操作...</div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 图片放大模态框（带左右箭头） ===== -->
+<div class="image-modal" id="imageModal">
+    <div class="modal-content">
+        <button class="close-btn" id="modalCloseBtn">✕</button>
+        <button class="nav-arrow prev" id="prevBtn">‹</button>
+        <img id="modalImage" src="" alt="放大预览" />
+        <button class="nav-arrow next" id="nextBtn">›</button>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // ----- DOM refs -----
+        const fileInput = document.getElementById('fileInput');
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileNameSpan = document.getElementById('fileName');
+        const removeFileBtn = document.getElementById('removeFileBtn');
+        const previewBtn = document.getElementById('previewBtn');
+        const splitBtn = document.getElementById('splitBtn');
+        const statusDiv = document.getElementById('status');
+        const previewContainer = document.getElementById('previewContainer');
+        const pageCount = document.getElementById('pageCount');
+        const logList = document.getElementById('logList');
+        const clearLogBtn = document.getElementById('clearLogBtn');
+
+        // 模态框
+        const modal = document.getElementById('imageModal');
+        const modalImg = document.getElementById('modalImage');
+        const modalCloseBtn = document.getElementById('modalCloseBtn');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+
+        // ----- 预览图片数据（用于切换） -----
+        let previewImages = [];          // 存储所有图片的 base64
+        let currentImageIndex = 0;
+
+        let currentFile = null;
+
+        // ----- 日志 -----
+        function addLog(msg, statusClass = '') {
+            const item = document.createElement('div');
+            item.className = 'log-item' + (statusClass ? ' ' + statusClass : '');
+            const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+            item.innerHTML = `<span class="time">${time}</span> ${msg}`;
+            logList.insertBefore(item, logList.firstChild);
+            while (logList.children.length > 50) {
+                logList.removeChild(logList.lastChild);
+            }
+        }
+
+        // ----- 文件管理 -----
+        function setFile(file) {
+            currentFile = file;
+            if (file) {
+                fileNameSpan.textContent = file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)';
+                fileInfo.classList.remove('hidden');
+                previewBtn.disabled = false;
+                splitBtn.disabled = true;
+                statusDiv.textContent = `✅ 已选择: ${file.name}`;
+                addLog(`📎 选择了文件: ${file.name}`, '');
+            } else {
+                fileInfo.classList.add('hidden');
+                previewBtn.disabled = true;
+                splitBtn.disabled = true;
+                statusDiv.textContent = '📎 请上传 PDF 文件';
+            }
+        }
+
+        // 渲染空状态（同时添加 empty 类）
+        function renderEmptyState() {
+            previewContainer.innerHTML = `
+                <div class="empty-state">
+                    <div class="icon">📤</div>
+                    <div class="main-text">暂无预览</div>
+                    <div class="hint">请上传 PDF 文件后点击「预览」</div>
+                </div>
+            `;
+            previewContainer.classList.add('empty');
+        }
+
+        function removeFile() {
+            fileInput.value = '';
+            setFile(null);
+            renderEmptyState();
+            pageCount.textContent = '';
+            splitBtn.disabled = true;
+            // 清空预览数据
+            previewImages = [];
+            currentImageIndex = 0;
+        }
+
+        function handleFile(file) {
+            if (!file) return;
+            if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+                statusDiv.textContent = '❌ 请上传 PDF 文件';
+                addLog('❌ 上传了非PDF文件: ' + file.name, 'none');
+                return;
+            }
+            setFile(file);
+        }
+
+        // 文件输入
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFile(e.target.files[0]);
+            } else {
+                removeFile();
+            }
+        });
+
+        // 拖拽
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+        uploadZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+        });
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length) {
+                handleFile(files[0]);
+                const dt = new DataTransfer();
+                dt.items.add(files[0]);
+                fileInput.files = dt.files;
+            }
+        });
+
+        // 粘贴
+        document.addEventListener('paste', (e) => {
+            const items = e.clipboardData.items;
+            for (let item of items) {
+                if (item.type === 'application/pdf') {
+                    const file = item.getAsFile();
+                    handleFile(file);
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    fileInput.files = dt.files;
+                    addLog('📋 从剪贴板粘贴了 PDF 文件');
+                    break;
+                }
+            }
+        });
+
+        removeFileBtn.addEventListener('click', removeFile);
+
+        // ----- 预览 -----
+        previewBtn.addEventListener('click', async () => {
+            if (!currentFile) {
+                statusDiv.textContent = '❌ 请先选择文件';
+                return;
+            }
+            previewBtn.disabled = true;
+            previewBtn.textContent = '⏳ 加载中...';
+            statusDiv.textContent = '⏳ 正在生成预览...';
+            addLog('⏳ 开始预览...');
+
+            const formData = new FormData();
+            formData.append('pdf_file', currentFile);
+
+            try {
+                const response = await fetch('/preview', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                if (data.error) {
+                    statusDiv.textContent = '❌ ' + data.error;
+                    addLog('❌ 预览失败: ' + data.error, 'none');
+                    previewBtn.disabled = false;
+                    previewBtn.textContent = '👁️ 预览';
+                    return;
+                }
+                // 保存图片数据
+                previewImages = data.previews;
+
+                // 清空容器，移除 empty 类，添加图片
+                previewContainer.innerHTML = '';
+                previewContainer.classList.remove('empty');
+                data.previews.forEach((imgBase64, index) => {
+                    const div = document.createElement('div');
+                    div.className = 'page-item';
+                    const img = document.createElement('img');
+                    img.src = imgBase64;
+                    img.alt = `第 ${index+1} 页`;
+                    // 点击时打开模态框，并记录索引
+                    img.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        openModal(index);
+                    });
+                    const caption = document.createElement('div');
+                    caption.className = 'caption';
+                    caption.textContent = `📃 第 ${index+1} 页`;
+                    div.appendChild(img);
+                    div.appendChild(caption);
+                    previewContainer.appendChild(div);
+                });
+                pageCount.textContent = `共 ${data.previews.length} 页`;
+                statusDiv.textContent = `✅ 预览完成，${data.previews.length} 页（点击图片可放大）`;
+                addLog(`✅ 预览成功，${data.previews.length} 页`);
+                splitBtn.disabled = false;
+            } catch (error) {
+                statusDiv.textContent = '❌ 请求失败: ' + error.message;
+                addLog('❌ 预览请求失败: ' + error.message, 'none');
+            } finally {
+                previewBtn.disabled = false;
+                previewBtn.textContent = '👁️ 预览';
+            }
+        });
+
+        // ----- 分割并自动下载 -----
+        splitBtn.addEventListener('click', async () => {
+            if (!currentFile) {
+                statusDiv.textContent = '❌ 请先选择文件';
+                return;
+            }
+            splitBtn.disabled = true;
+            splitBtn.textContent = '⏳ 分割中...';
+            statusDiv.textContent = '⏳ 正在分割 PDF ...';
+            addLog('⏳ 开始分割...');
+
+            const formData = new FormData();
+            formData.append('pdf_file', currentFile);
+
+            try {
+                const response = await fetch('/split', {
+                    method: 'POST',
+                    body: formData
+                });
+                if (!response.ok) {
+                    const err = await response.json();
+                    statusDiv.textContent = '❌ 分割失败: ' + (err.error || '未知错误');
+                    addLog('❌ 分割失败: ' + (err.error || '未知错误'), 'none');
+                    splitBtn.disabled = false;
+                    splitBtn.textContent = '✂️ 分割并下载';
+                    return;
+                }
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'split_output.pdf';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                statusDiv.textContent = '✅ 分割完成，已自动下载';
+                addLog('✅ 分割完成，自动下载已触发');
+                splitBtn.disabled = false;
+                splitBtn.textContent = '✂️ 分割并下载';
+            } catch (error) {
+                statusDiv.textContent = '❌ 请求失败: ' + error.message;
+                addLog('❌ 分割请求失败: ' + error.message, 'none');
+                splitBtn.disabled = false;
+                splitBtn.textContent = '✂️ 分割并下载';
+            }
+        });
+
+        // ----- 清空日志 -----
+        clearLogBtn.addEventListener('click', () => {
+            logList.innerHTML = '';
+            addLog('🧹 日志已清空');
+        });
+
+        // ===== 模态框控制（支持左右切换） =====
+        function openModal(index) {
+            if (!previewImages.length) return;
+            currentImageIndex = index;
+            updateModalImage();
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+            // 更新箭头可见性
+            updateArrows();
+        }
+
+        function closeModal() {
+            modal.classList.remove('active');
+            document.body.style.overflow = '';
+        }
+
+        function updateModalImage() {
+            if (previewImages.length && currentImageIndex >= 0 && currentImageIndex < previewImages.length) {
+                modalImg.src = previewImages[currentImageIndex];
+            }
+            updateArrows();
+        }
+
+        function updateArrows() {
+            if (!previewImages.length) {
+                prevBtn.classList.add('hidden');
+                nextBtn.classList.add('hidden');
+                return;
+            }
+            // 如果只有一张，都隐藏
+            if (previewImages.length === 1) {
+                prevBtn.classList.add('hidden');
+                nextBtn.classList.add('hidden');
+                return;
+            }
+            // 显示或隐藏
+            if (currentImageIndex === 0) {
+                prevBtn.classList.add('hidden');
+            } else {
+                prevBtn.classList.remove('hidden');
+            }
+            if (currentImageIndex === previewImages.length - 1) {
+                nextBtn.classList.add('hidden');
+            } else {
+                nextBtn.classList.remove('hidden');
+            }
+        }
+
+        function goPrev() {
+            if (currentImageIndex > 0) {
+                currentImageIndex--;
+                updateModalImage();
+            }
+        }
+
+        function goNext() {
+            if (currentImageIndex < previewImages.length - 1) {
+                currentImageIndex++;
+                updateModalImage();
+            }
+        }
+
+        // 事件绑定
+        modalCloseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            closeModal();
+        });
+
+        prevBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            goPrev();
+        });
+
+        nextBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            goNext();
+        });
+
+        // 点击背景关闭
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+
+        // 键盘事件
+        document.addEventListener('keydown', (e) => {
+            if (modal.classList.contains('active')) {
+                if (e.key === 'Escape') {
+                    closeModal();
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    goPrev();
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    goNext();
+                }
+            }
+        });
+
+        // 初始化：显示空状态
+        renderEmptyState();
+        // 初始隐藏箭头
+        updateArrows();
+    })();
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# 图片压缩配置
+# 该工具的专属配置，可被 main.py 读取覆盖命令行默认值
+
+# 压缩质量 (1-100)，越高越清晰、文件越大
+quality: 70
+
+# 最长边像素上限；超过则等比缩放。设为 null 表示不缩放
+max_size: null
+
+# 支持的输入格式
+formats:
+  - .jpg
+  - .jpeg
+  - .png
+  - .webp
+  - .bmp
+
+# 输出目录（相对仓库根目录）
+output_dir: outputs/compressed
